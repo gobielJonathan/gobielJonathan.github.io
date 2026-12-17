@@ -40,6 +40,46 @@ export function signTexture(lines: { text: string; size: number; color?: string 
   return finish(c)
 }
 
+/** A speech bubble with a little tail, wrapped to two lines. */
+export function bubbleTexture(text: string) {
+  const w = 680, h = 210
+  const c = document.createElement("canvas")
+  c.width = w
+  c.height = h
+  const g = c.getContext("2d")!
+  g.font = "600 40px " + family
+  const words = text.split(" ")
+  const lines: string[] = []
+  let cur = ""
+  for (const wd of words) {
+    const t = cur ? cur + " " + wd : wd
+    if (g.measureText(t).width > w - 80 && cur) { lines.push(cur); cur = wd } else cur = t
+  }
+  if (cur) lines.push(cur)
+  const shown = lines.slice(0, 2)
+  const bh = shown.length === 1 ? 96 : 146
+  const top = h - 40 - bh
+  g.fillStyle = "#2b2d42"
+  g.beginPath()
+  g.roundRect(6, top, w - 12, bh, 34)
+  g.moveTo(w / 2 - 26, top + bh - 4)
+  g.lineTo(w / 2, h - 4)
+  g.lineTo(w / 2 + 26, top + bh - 4)
+  g.fill()
+  g.fillStyle = "#ffffff"
+  g.beginPath()
+  g.roundRect(14, top + 8, w - 28, bh - 16, 28)
+  g.moveTo(w / 2 - 16, top + bh - 10)
+  g.lineTo(w / 2, h - 18)
+  g.lineTo(w / 2 + 16, top + bh - 10)
+  g.fill()
+  g.fillStyle = "#2b2d42"
+  g.textAlign = "center"
+  g.textBaseline = "middle"
+  shown.forEach((l, i) => g.fillText(l, w / 2, top + bh / 2 + (i - (shown.length - 1) / 2) * 48))
+  return finish(c)
+}
+
 /** The billboard: a title and a grid of names. */
 export function billboardTexture(title: string, names: string[], bg: string) {
   const w = 1024, h = 512

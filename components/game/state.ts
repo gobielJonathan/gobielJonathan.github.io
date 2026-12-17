@@ -25,6 +25,10 @@ export type Game = {
   landed: number
   started: boolean
   mobile: boolean
+  /** scroll-driven guided tour: u is the arc-length fraction along the path */
+  tour: { active: boolean; u: number; target: number }
+  visited: Set<string>
+  duck: boolean
 }
 
 export function createGame(mobile: boolean): Game {
@@ -44,6 +48,9 @@ export function createGame(mobile: boolean): Game {
     landed: 0,
     started: false,
     mobile,
+    tour: { active: false, u: 0, target: 0 },
+    visited: new Set(),
+    duck: false,
   }
 }
 

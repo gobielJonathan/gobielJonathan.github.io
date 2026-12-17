@@ -5,8 +5,9 @@ import { Canvas } from "@react-three/fiber"
 import { createPortal } from "react-dom"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import World from "./world"
-import { SKILLS, SKILLS_CARD, SPOTS, type Card } from "./data"
-import { createGame } from "./state"
+import { DOCK, PLACES, REWARD_CARD, SKILLS, SKILLS_CARD, SPOTS, type Card } from "./data"
+import { clamp, createGame } from "./state"
+import { SNAPS, STOPS, TOUR_LEN, nearestU } from "./tour"
 import { gameFont } from "./font"
 import { setFontFamily } from "./textures"
 import { Sfx } from "./sfx"
@@ -27,23 +28,70 @@ export default function IslandGame({ onExit }: Props) {
 }
 
 const GAME_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"])
+const SAVE_KEY = "gobiel-island:v1"
+type Save = { gems: string[]; visited: string[]; duck: boolean; done: boolean; low?: boolean }
+
+function loadSave(): Save | null {
+  try {
+    const raw = window.localStorage.getItem(SAVE_KEY)
+    return raw ? (JSON.parse(raw) as Save) : null
+  } catch {
+    return null
+  }
+}
+
+const CONFETTI_COLORS = ["#ff6b5b", "#ffc93c", "#2ec4b6", "#8c5cf0", "#ffffff"]
 
 function GameApp({ onExit }: Props) {
   const mobile = useMemo(() => window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 768, [])
-  const game = useMemo(() => createGame(mobile), [mobile])
+  const saved = useMemo(loadSave, [])
+  const game = useMemo(() => {
+    const g = createGame(mobile)
+    if (saved) {
+      saved.gems?.forEach((id) => SKILLS.some((s) => s.id === id) && g.collected.add(id))
+      saved.visited?.forEach((id) => PLACES.some((p) => p.id === id) && g.visited.add(id))
+      g.duck = !!saved.duck
+    }
+    return g
+  }, [mobile, saved])
   const sfx = useMemo(() => new Sfx(), [])
+  const doneRef = useRef(!!saved?.done)
   const rootRef = useRef<HTMLDivElement>(null)
   const promptRef = useRef<HTMLButtonElement>(null)
+  const fillRef = useRef<HTMLDivElement>(null)
+  const arrowRef = useRef<HTMLSpanElement>(null)
+  const nextRef = useRef<HTMLSpanElement>(null)
+  const tourBarRef = useRef<HTMLDivElement>(null)
   const [fontsReady, setFontsReady] = useState(false)
   const [near, setNear] = useState<string | null>(null)
   const [card, setCard] = useState<Card | null>(null)
-  const [count, setCount] = useState(0)
+  const [count, setCount] = useState(game.collected.size)
   const [toast, setToast] = useState<string | null>(null)
   const [hint, setHint] = useState(true)
   const [sound, setSound] = useState(false)
   const [ready, setReady] = useState(false)
+  const [, setQv] = useState(0)
+  const [questsOpen, setQuestsOpen] = useState(!mobile)
+  const [low, setLow] = useState<boolean>(() => {
+    if (typeof saved?.low === "boolean") return saved.low
+    const nav = navigator as Navigator & { deviceMemory?: number }
+    return mobile && ((nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4)
+  })
+  const [confetti, setConfetti] = useState<number | null>(null)
 
   useEffect(() => () => sfx.dispose(), [sfx])
+
+  const persist = useCallback(
+    (extra?: Partial<Save>) => {
+      try {
+        const s: Save = { gems: [...game.collected], visited: [...game.visited], duck: game.duck, done: doneRef.current, low, ...extra }
+        window.localStorage.setItem(SAVE_KEY, JSON.stringify(s))
+      } catch {
+        /* private mode: progress just won't stick */
+      }
+    },
+    [game, low],
+  )
 
   // painted signs need the game font before their canvases are drawn
   useEffect(() => {
@@ -56,7 +104,7 @@ function GameApp({ onExit }: Props) {
 
   const showToast = useCallback((m: string) => {
     setToast(m)
-    window.setTimeout(() => setToast((t) => (t === m ? null : t)), 2200)
+    window.setTimeout(() => setToast((t) => (t === m ? null : t)), 2400)
   }, [])
 
   const openCard = useCallback(
@@ -75,27 +123,71 @@ function GameApp({ onExit }: Props) {
     setCard(null)
   }, [game])
 
+  const checkComplete = useCallback(() => {
+    if (doneRef.current) return
+    if (game.visited.size < PLACES.length || game.collected.size < SKILLS.length || !game.duck) return
+    doneRef.current = true
+    persist()
+    sfx.fanfare()
+    setConfetti(Date.now())
+    window.setTimeout(() => setConfetti(null), 4200)
+    window.setTimeout(() => openCard(REWARD_CARD, "reward"), 1100)
+  }, [game, persist, sfx, openCard])
+
   const interact = useCallback(() => {
     if (game.cardOpen) return closeCard()
     const s = SPOTS.find((x) => x.id === game.near)
-    if (s) openCard(s.card, s.id)
+    if (!s) return
+    openCard(s.id === "skills" ? SKILLS_CARD(game.collected) : s.card, s.id)
   }, [game, openCard, closeCard])
+
+  const onNear = useCallback(
+    (id: string | null) => {
+      setNear(id)
+      if (!id) return
+      const s = SPOTS.find((x) => x.id === id)
+      if (!s) return
+      let changed = false
+      if (s.place && !game.visited.has(s.place)) {
+        game.visited.add(s.place)
+        const label = PLACES.find((p) => p.id === s.place)?.label ?? s.place
+        showToast("Visited " + label + " · " + game.visited.size + "/" + PLACES.length)
+        sfx.visit()
+        changed = true
+      }
+      if (id === "duck" && !game.duck) {
+        game.duck = true
+        showToast("Quest: you found the duck!")
+        sfx.quack()
+        changed = true
+      }
+      if (changed) {
+        setQv((v) => v + 1)
+        persist()
+        checkComplete()
+      }
+    },
+    [game, showToast, sfx, persist, checkComplete],
+  )
 
   const onCollect = useCallback(
     (id: string) => {
       const sk = SKILLS.find((s) => s.id === id)
       const n = game.collected.size
       setCount(n)
+      setQv((v) => v + 1)
+      persist()
       if (n === SKILLS.length) {
         sfx.fanfare()
-        showToast("All skills collected!")
-        window.setTimeout(() => openCard(SKILLS_CARD(game.collected)), 700)
+        showToast("All 11 skill gems!")
+        if (game.visited.size < PLACES.length || !game.duck) window.setTimeout(() => openCard(SKILLS_CARD(game.collected)), 700)
       } else {
         sfx.pickup()
-        showToast("+ " + (sk?.name ?? "skill"))
+        showToast("+ " + (sk?.name ?? "skill") + " · " + (sk?.group ?? "") + " (" + n + "/" + SKILLS.length + ")")
       }
+      checkComplete()
     },
-    [game, sfx, showToast, openCard],
+    [game, sfx, showToast, openCard, persist, checkComplete],
   )
 
   const placePrompt = useCallback((x: number, y: number, visible: boolean) => {
@@ -103,20 +195,96 @@ function GameApp({ onExit }: Props) {
     if (!el) return
     el.style.opacity = visible ? "1" : "0"
     el.style.pointerEvents = visible ? "auto" : "none"
-    if (visible) el.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-100%)"
+    // sits just below the player's feet, so it never covers the sign being read
+    if (visible) el.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,12px)"
   }, [])
 
-  // keyboard + mouse drag to orbit the camera
+  // ── scroll tour ───────────────────────────────────────────────
+  const snapTimer = useRef<number | undefined>(undefined)
+  const nudge = useCallback(
+    (du: number) => {
+      if (game.cardOpen) return
+      const t = game.tour
+      if (!t.active) {
+        // coming back from free roam: re-join the path at the nearest point
+        t.u = t.target = nearestU(game.pos.x, game.pos.z)
+        t.active = true
+      }
+      t.target = clamp(t.target + du, 0, 1)
+      setHint(false)
+      window.clearTimeout(snapTimer.current)
+      snapTimer.current = window.setTimeout(() => {
+        let best = t.target, bd = 0.022
+        for (const u of SNAPS) if (Math.abs(u - t.target) < bd) { bd = Math.abs(u - t.target); best = u }
+        t.target = best
+      }, 450)
+    },
+    [game],
+  )
+  const goTo = useCallback(
+    (u: number) => {
+      const t = game.tour
+      if (!t.active) {
+        t.u = nearestU(game.pos.x, game.pos.z)
+        t.active = true
+      }
+      t.target = u
+      setHint(false)
+    },
+    [game],
+  )
+
+  // HUD loop: tour progress + compass to the next unvisited place
+  useEffect(() => {
+    let raf = 0, frame = 0, lastU = 0, lastLabel = ""
+    const loop = () => {
+      raf = requestAnimationFrame(loop)
+      frame++
+      if (game.tour.active) lastU = game.tour.u
+      else if (frame % 12 === 0) lastU = nearestU(game.pos.x, game.pos.z)
+      if (fillRef.current) fillRef.current.style.width = (lastU * 100).toFixed(1) + "%"
+      if (tourBarRef.current) tourBarRef.current.dataset.active = game.tour.active ? "1" : "0"
+      let tx = 0, tz = 0, label = ""
+      const place = PLACES.find((p) => !game.visited.has(p.id))
+      if (place) { tx = place.x; tz = place.z; label = place.label }
+      else if (game.collected.size < SKILLS.length) {
+        let bd = Infinity
+        for (const s of SKILLS) {
+          if (game.collected.has(s.id)) continue
+          const d = Math.hypot(s.x - game.pos.x, s.z - game.pos.z)
+          if (d < bd) { bd = d; tx = s.x; tz = s.z }
+        }
+        label = "Skill gem"
+      } else if (!game.duck) { tx = DOCK.x; tz = DOCK.z1 - 1; label = "The end of the dock?" }
+      const dx = tx - game.pos.x, dz = tz - game.pos.z
+      const yaw = game.camYaw
+      const fwd = -dx * Math.sin(yaw) - dz * Math.cos(yaw)
+      const right = dx * Math.cos(yaw) - dz * Math.sin(yaw)
+      const ang = Math.atan2(right, fwd)
+      if (arrowRef.current) {
+        arrowRef.current.style.transform = "rotate(" + ang.toFixed(3) + "rad)"
+        arrowRef.current.style.visibility = label ? "visible" : "hidden"
+      }
+      const text = label ? "Next: " + label + " · " + Math.round(Math.hypot(dx, dz)) + " m" : "All quests done!"
+      if (text !== lastLabel && nextRef.current) { nextRef.current.textContent = text; lastLabel = text }
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [game])
+
+  // keyboard, mouse drag to orbit, wheel + swipe to tour
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea")) return
       if (GAME_KEYS.has(e.code)) {
         game.input.keys.add(e.code)
         if (!e.code.startsWith("Shift")) setHint(false)
-        if (e.code.startsWith("Arrow")) e.preventDefault()
-      } else if (e.code === "Space") {
         e.preventDefault()
-        if (!e.repeat) game.input.jump = true
+      } else if (e.code === "Space") {
+        if (!game.cardOpen) {
+          game.input.jump = true
+          e.preventDefault()
+        }
         setHint(false)
       } else if (e.code === "KeyE" || e.code === "Enter") {
         if (!e.repeat && (game.near || game.cardOpen)) {
@@ -129,17 +297,30 @@ function GameApp({ onExit }: Props) {
     const blur = () => game.input.keys.clear()
     const el = rootRef.current!
     let drag: { x: number; yaw: number } | null = null
+    let swipe: { id: number; y: number } | null = null
     const pd = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse" || (e.target as HTMLElement).closest("[data-ui]")) return
-      drag = { x: e.clientX, yaw: game.camYaw }
+      if ((e.target as HTMLElement).closest("[data-ui]")) return
+      if (e.pointerType === "mouse") drag = { x: e.clientX, yaw: game.camYaw }
+      else swipe = { id: e.pointerId, y: e.clientY }
     }
     const pm = (e: PointerEvent) => {
       if (drag) game.camYaw = drag.yaw - (e.clientX - drag.x) * 0.006
+      if (swipe && swipe.id === e.pointerId) {
+        const dy = swipe.y - e.clientY
+        swipe.y = e.clientY
+        nudge((dy * 0.035) / TOUR_LEN)
+      }
     }
-    const pu = () => (drag = null)
+    const pu = (e: PointerEvent) => {
+      drag = null
+      if (swipe && swipe.id === e.pointerId) swipe = null
+    }
     const wheel = (e: WheelEvent) => {
+      if ((e.target as HTMLElement).closest(".island-card-wrap")) return
       e.preventDefault()
       e.stopPropagation()
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY
+      nudge((clamp(dy, -240, 240) * 0.024) / TOUR_LEN)
     }
     window.addEventListener("keydown", down)
     window.addEventListener("keyup", up)
@@ -147,6 +328,7 @@ function GameApp({ onExit }: Props) {
     el.addEventListener("pointerdown", pd)
     window.addEventListener("pointermove", pm)
     window.addEventListener("pointerup", pu)
+    window.addEventListener("pointercancel", pu)
     el.addEventListener("wheel", wheel, { passive: false })
     return () => {
       window.removeEventListener("keydown", down)
@@ -155,9 +337,10 @@ function GameApp({ onExit }: Props) {
       el.removeEventListener("pointerdown", pd)
       window.removeEventListener("pointermove", pm)
       window.removeEventListener("pointerup", pu)
+      window.removeEventListener("pointercancel", pu)
       el.removeEventListener("wheel", wheel)
     }
-  }, [game, interact, closeCard])
+  }, [game, interact, closeCard, nudge])
 
   const toggleSound = async () => {
     const on = !sound
@@ -167,6 +350,26 @@ function GameApp({ onExit }: Props) {
     } catch {
       setSound(false)
     }
+  }
+
+  const toggleLow = () => {
+    const v = !low
+    setLow(v)
+    setReady(false)
+    persist({ low: v })
+  }
+
+  const resetProgress = () => {
+    game.collected.clear()
+    game.visited.clear()
+    game.duck = false
+    doneRef.current = false
+    try {
+      window.localStorage.removeItem(SAVE_KEY)
+    } catch {
+      /* ignore */
+    }
+    window.location.reload()
   }
 
   const glFactory = useCallback(
@@ -186,36 +389,68 @@ function GameApp({ onExit }: Props) {
           console.info("[island] WebGPU unavailable, using WebGL2", err)
         }
       }
-      return new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: "high-performance" })
+      return new THREE.WebGLRenderer({ canvas, antialias: !mobile && !low, powerPreference: "high-performance" })
     },
-    [mobile],
+    [mobile, low],
   )
 
   const nearSpot = near ? SPOTS.find((s) => s.id === near) : null
+  const questsDone = (game.visited.size === PLACES.length ? 1 : 0) + (count === SKILLS.length ? 1 : 0) + (game.duck ? 1 : 0)
 
   return (
     <div ref={rootRef} className={"island " + gameFont.className} style={{ touchAction: "none" }} data-lenis-prevent>
       {fontsReady ? (
         <Canvas
+          key={low ? "lo" : "hi"}
           gl={glFactory}
           flat
-          shadows="basic"
-          dpr={[1, mobile ? 1.5 : 1.75]}
+          shadows={low ? false : "basic"}
+          dpr={low ? 1 : [1, mobile ? 1.5 : 1.75]}
           camera={{ fov: 42, near: 0.1, far: 200, position: [0, 8, 16] }}
           onCreated={() => window.setTimeout(() => setReady(true), 300)}
           aria-label="Gobiel Island, a small 3D game version of Jonathan Gobiel's portfolio"
         >
-          <World game={game} onNear={setNear} onCollect={onCollect} placePrompt={placePrompt} onStep={() => sfx.step()} onJump={() => sfx.jump()} />
+          <World game={game} low={low} onNear={onNear} onCollect={onCollect} placePrompt={placePrompt} onStep={() => sfx.step()} onJump={() => sfx.jump()} />
         </Canvas>
       ) : null}
 
       {/* HUD */}
       <div className="island-hud" data-ui>
-        <div className="island-chip">
-          <span className="island-dot" /> Gobiel Island
+        <div className="island-hud-left">
+          <div className="island-chip island-title">
+            <span className="island-dot" /> Gobiel Island
+          </div>
+          <button className="island-chip" onClick={() => setQuestsOpen((o) => !o)} aria-expanded={questsOpen} aria-controls="island-quests">
+            <span className="island-scroll-ico" aria-hidden /> Quests {questsDone}/3
+          </button>
+          {questsOpen ? (
+            <div className="island-quests" id="island-quests">
+              <Quest done={game.visited.size === PLACES.length} label={"Visit all " + PLACES.length + " places"} n={game.visited.size} of={PLACES.length}>
+                <div className="island-quest-places">
+                  {PLACES.map((p) => (
+                    <span key={p.id} className={game.visited.has(p.id) ? "is-on" : ""}>
+                      {p.label}
+                    </span>
+                  ))}
+                </div>
+              </Quest>
+              <Quest done={count === SKILLS.length} label={"Collect " + SKILLS.length + " skill gems"} n={count} of={SKILLS.length} />
+              <Quest done={game.duck} label="Find the duck" n={game.duck ? 1 : 0} of={1}>
+                {!game.duck ? <p className="island-quest-hint">Hint: ask the cat near the dock.</p> : null}
+              </Quest>
+              <div className="island-quest-tools">
+                <button className="island-mini" onClick={toggleLow} aria-pressed={low}>
+                  Detail: {low ? "low" : "high"}
+                </button>
+                <button className="island-mini" onClick={resetProgress}>
+                  Reset progress
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
-        <div className="flex items-center gap-2">
-          <button className="island-chip" onClick={() => openCard(SKILLS_CARD(game.collected))} aria-label="Skills collected">
+        <div className="island-hud-right">
+          <button className="island-chip" onClick={() => openCard(SKILLS_CARD(game.collected))} aria-label={"Skill gems: " + count + " of " + SKILLS.length}>
             <span className="island-gem" aria-hidden /> {count}/{SKILLS.length}
           </button>
           <button className="island-chip" onClick={toggleSound} aria-pressed={sound} aria-label="Sound effects">
@@ -227,9 +462,33 @@ function GameApp({ onExit }: Props) {
         </div>
       </div>
 
-      {/* world-space prompt */}
+      {/* compass */}
+      <div className="island-compass" aria-live="polite">
+        <span ref={arrowRef} className="island-arrow" aria-hidden>
+          ▲
+        </span>
+        <span ref={nextRef}>Next: About Me house</span>
+      </div>
+
+      {/* tour progress */}
+      <div ref={tourBarRef} className="island-tour" data-ui>
+        <p className="island-tour-label">{mobile ? "Swipe up/down to tour" : "Scroll to tour"}</p>
+        <div className="island-tour-track">
+          <div ref={fillRef} className="island-tour-fill" />
+          {STOPS.map((s) => (
+            <button key={s.id} className={"island-tour-stop" + (s.id === "start" || s.id === "now" || s.id === "skills" ? " is-minor" : "")} style={{ left: s.u * 100 + "%" }} onClick={() => goTo(s.u)} aria-label={"Go to " + s.label}>
+              <span>{s.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* world-space prompt with a peek of what's here */}
       <button ref={promptRef} className="island-prompt" data-ui data-prompt onClick={interact} style={{ opacity: 0 }}>
-        <span className="island-key">{mobile ? "✋" : "E"}</span> {nearSpot?.verb ?? ""}
+        <span className="island-peek">{nearSpot?.peek ?? ""}</span>
+        <span className="island-prompt-act">
+          <span className="island-key">{mobile ? "✋" : "E"}</span> {nearSpot?.verb ?? ""}
+        </span>
       </button>
 
       {/* first-run hint */}
@@ -237,13 +496,13 @@ function GameApp({ onExit }: Props) {
         <div className="island-hint" data-ui>
           <p className="island-hint-title">Welcome to Gobiel Island!</p>
           {mobile ? (
-            <p>Drag the stick to walk · ✋ to interact · ⤒ to jump</p>
+            <p>Swipe up to take the tour · stick to roam · ✋ to read things</p>
           ) : (
             <p>
-              <span className="island-key">W</span>
+              <b>Scroll</b> to take the tour, or roam with <span className="island-key">W</span>
               <span className="island-key">A</span>
               <span className="island-key">S</span>
-              <span className="island-key">D</span> move · <span className="island-key">Shift</span> run · <span className="island-key">Space</span> jump · <span className="island-key">E</span> interact
+              <span className="island-key">D</span> · <span className="island-key">E</span> to read things
             </p>
           )}
           <div className="mt-3 flex justify-center gap-2">
@@ -259,13 +518,30 @@ function GameApp({ onExit }: Props) {
 
       {!hint && !mobile ? (
         <p className="island-keys" aria-hidden>
-          WASD move · Shift run · Space jump · E interact · drag to turn
+          Scroll tour · WASD roam · Shift run · Space jump · E interact · drag to turn
         </p>
       ) : null}
 
       {toast ? (
         <div className="island-toast" role="status">
           {toast}
+        </div>
+      ) : null}
+
+      {confetti ? (
+        <div className="island-confetti" aria-hidden key={confetti}>
+          {Array.from({ length: mobile ? 50 : 90 }, (_, i) => (
+            <i
+              key={i}
+              style={{
+                left: ((i * 37) % 100) + "%",
+                background: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+                animationDelay: ((i * 53) % 900) / 1000 + "s",
+                animationDuration: 2.2 + ((i * 29) % 12) / 10 + "s",
+                transform: "rotate(" + ((i * 47) % 360) + "deg)",
+              }}
+            />
+          ))}
         </div>
       ) : null}
 
@@ -295,6 +571,16 @@ function GameApp({ onExit }: Props) {
                   ))}
                 </ul>
               ) : null}
+              {card.sections?.map((s) => (
+                <section key={s.title} className="island-section">
+                  <h3>{s.title}</h3>
+                  <ul>
+                    {s.items.map((b, i) => (
+                      <li key={i}>{b}</li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
               {card.tags?.length ? (
                 <div className="island-tags">
                   {card.tags.map((t, i) => (
@@ -305,7 +591,7 @@ function GameApp({ onExit }: Props) {
               {card.links?.length ? (
                 <div className="island-links">
                   {card.links.map((l) => (
-                    <a key={l.href} href={l.href} target={l.href.startsWith("/") ? undefined : "_blank"} rel="noopener noreferrer" className="island-btn">
+                    <a key={l.href} href={l.href} target={l.href.startsWith("/") || l.href.startsWith("mailto:") ? undefined : "_blank"} rel="noopener noreferrer" className="island-btn">
                       {l.label} ↗
                     </a>
                   ))}
@@ -322,6 +608,22 @@ function GameApp({ onExit }: Props) {
       <div className={"island-loading " + (ready ? "is-done" : "")}>
         <div className="island-loading-ball" />
         <p>Inflating the island…</p>
+      </div>
+    </div>
+  )
+}
+
+function Quest({ done, label, n, of, children }: { done: boolean; label: string; n: number; of: number; children?: React.ReactNode }) {
+  return (
+    <div className={"island-quest" + (done ? " is-done" : "")}>
+      <span className="island-check" aria-hidden>
+        {done ? "✓" : ""}
+      </span>
+      <div>
+        <p>
+          {label} <b>{n}/{of}</b>
+        </p>
+        {children}
       </div>
     </div>
   )

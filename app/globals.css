@@ -386,3 +386,69 @@ button.island-chip:active { transform: translateY(3px); box-shadow: 0 1px 0 var(
   .island-card { max-height: 74vh; }
   .island-card-body h2 { font-size: 26px; }
 }
+
+/* ── Gobiel Island v2: quests, compass, tour bar, confetti ── */
+.island-hud-left, .island-hud-right { display: flex; gap: 8px; align-items: flex-start; }
+.island-hud-left { flex-direction: column; align-items: flex-start; max-width: 300px; }
+.island-scroll-ico { width: 12px; height: 15px; border: 2px solid var(--ink); border-radius: 3px; background: var(--sun); }
+.island-quests { width: 290px; padding: 12px 14px; border-radius: 18px; background: var(--cream); border: 3px solid var(--ink); box-shadow: 0 5px 0 var(--ink); font-weight: 600; font-size: 14px; animation: island-card-in .25s cubic-bezier(.3,1.5,.5,1) both; }
+.island-quest { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+.island-quest + .island-quest { border-top: 2px dashed rgba(43,45,66,.18); }
+.island-quest p { margin: 0; line-height: 1.3; }
+.island-quest b { font-weight: 700; color: var(--coral); }
+.island-quest.is-done > div > p { text-decoration: line-through; text-decoration-thickness: 2px; opacity: .7; }
+.island-check { flex: none; width: 22px; height: 22px; border-radius: 7px; border: 3px solid var(--ink); background: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+.island-quest.is-done .island-check { background: var(--teal); }
+.island-quest-places { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.island-quest-places span { padding: 1px 7px; border-radius: 999px; border: 2px solid var(--ink); font-size: 11.5px; background: #fff; opacity: .55; }
+.island-quest-places span.is-on { background: var(--sun); opacity: 1; }
+.island-quest-hint { font-size: 12px; opacity: .65; margin-top: 2px !important; }
+.island-quest-tools { display: flex; gap: 6px; margin-top: 8px; }
+.island-mini { min-height: 32px; padding: 3px 10px; border-radius: 10px; border: 2px solid var(--ink); background: #fff; font-weight: 700; font-size: 12.5px; box-shadow: 0 3px 0 var(--ink); }
+.island-mini:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.island-compass { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; background: var(--cream); border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink); font-weight: 700; font-size: 15px; white-space: nowrap; pointer-events: none; }
+.island-arrow { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--coral); border: 2px solid var(--ink); color: #fff; font-size: 13px; line-height: 1; }
+.island-tour { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); width: min(620px, calc(100% - 40px)); padding: 8px 18px 24px; border-radius: 18px; background: rgba(255,244,224,.92); border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink); }
+.island-tour-label { margin: 0 0 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; opacity: .7; text-align: center; }
+.island-tour[data-active="1"] .island-tour-label { opacity: 1; color: var(--coral); }
+.island-tour-track { position: relative; height: 10px; border-radius: 999px; background: #fff; border: 2px solid var(--ink); }
+.island-tour-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--sun); }
+.island-tour-stop { position: absolute; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: transparent; border: none; padding: 0; }
+.island-tour-stop::before { content: ""; position: absolute; left: 8px; top: 8px; width: 12px; height: 12px; border-radius: 50%; background: var(--cream); border: 2px solid var(--ink); }
+.island-tour-stop:hover::before { background: var(--coral); }
+.island-tour-stop span { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.island-prompt { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 280px; }
+.island-peek { font-weight: 700; font-size: 15px; line-height: 1.2; text-align: center; white-space: normal; }
+.island-prompt-act { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; opacity: .8; }
+.island-section h3 { margin: 16px 0 2px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink); opacity: .7; }
+.island-confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.island-confetti i { position: absolute; top: -20px; width: 10px; height: 14px; border: 2px solid var(--ink); border-radius: 2px; animation: island-fall linear forwards; }
+@keyframes island-fall { to { top: 110%; transform: rotate(720deg) translateX(40px); } }
+@media (max-width: 767px) {
+  .island-hud-left .island-title { display: none; }
+  .island-quests { width: min(290px, calc(100vw - 28px)); }
+  .island-compass { top: 72px; font-size: 13px; }
+  .island-tour { top: 118px; bottom: auto; padding: 6px 14px 20px; width: calc(100% - 28px); }
+  .island-tour-label { margin-bottom: 4px; font-size: 11px; }
+  .island-tour-stop span { font-size: 10px; top: 22px; }
+  .island-hint { top: auto; bottom: 190px; }
+  .island-peek { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .island-confetti { display: none; } }
+
+.island-hint { bottom: 150px; }
+.island-prompt { border-radius: 18px; padding: 6px 14px; }
+@media (max-width: 767px) { .island-toast { top: 186px; font-size: 14px; max-width: calc(100vw - 28px); white-space: normal; text-align: center; } .island-hint { bottom: 190px; } }
+.island-hud { z-index: 4; }
+.island-hud-left { position: relative; }
+.island-compass, .island-tour { z-index: 2; }
+.island-card-wrap { z-index: 6; }
+.island-tour-stop:first-of-type span { transform: translateX(-30%); }
+.island-tour-stop:last-of-type span { transform: translateX(-75%); }
+@media (max-width: 767px) {
+  .island-quests { position: absolute; top: 54px; left: 0; }
+  .island-tour-stop.is-minor span { display: none; }
+  .island-toast { top: 216px; }
+}
+.island-prompt::before { content: ""; position: absolute; left: 50%; top: -9px; margin-left: -8px; border: 8px solid transparent; border-top: 0; border-bottom: 9px solid var(--ink); }
+@media (min-width: 768px) { .island-tour-stop.is-minor span { display: inline; } }

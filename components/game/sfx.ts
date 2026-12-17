@@ -31,6 +31,7 @@ export class Sfx {
   step() { this.tone(140 + Math.random() * 40, 0.06, "triangle", 0.05) }
   jump() { this.tone(320, 0.18, "square", 0.05, 2.2) }
   pickup() { this.tone(660, 0.1, "square", 0.06); setTimeout(() => this.tone(990, 0.16, "square", 0.06), 80) }
+  visit() { [587, 784].forEach((f, i) => setTimeout(() => this.tone(f, 0.14, "triangle", 0.07), i * 90)) }
   open() { this.tone(520, 0.12, "triangle", 0.08, 1.5) }
   quack() { this.tone(420, 0.22, "sawtooth", 0.07, 0.55) }
   fanfare() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.2, "square", 0.06), i * 110)) }
