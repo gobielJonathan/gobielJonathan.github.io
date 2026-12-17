@@ -1,4 +1,11 @@
-import { Fredoka } from "next/font/google"
+import localFont from "next/font/local"
 
-/** Rounded, chunky game font used for the island's UI and painted signs. */
-export const gameFont = Fredoka({ subsets: ["latin"], weight: ["500", "600", "700"], display: "swap" })
+/**
+ * Rounded, chunky game font (Fredoka, SIL OFL) used for the island's UI and painted signs.
+ * Self-hosted so builds never depend on fetching Google Fonts.
+ */
+export const gameFont = localFont({
+  src: [{ path: "./fonts/fredoka-latin.woff2", weight: "500 700", style: "normal" }],
+  display: "swap",
+  fallback: ["ui-rounded", "system-ui", "sans-serif"],
+})
