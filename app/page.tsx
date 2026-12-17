@@ -6,8 +6,8 @@ import Experience from "@/components/experience"
 import Projects from "@/components/projects"
 import About from "@/components/about"
 import Footer from "@/components/footer"
-import MuseumGate from "@/components/museum/museum-gate"
-import { museumBootScript } from "@/components/museum/boot"
+import GameGate from "@/components/game/game-gate"
+import { gameBootScript } from "@/components/game/boot"
 import { getAllBlogPosts } from "@/lib/blogs"
 import { AI_SERIES, jsonLd, personId, site, siteUrl, websiteId } from "@/lib/site"
 
@@ -87,7 +87,7 @@ export default async function Home() {
 
   return (
     <div className="min-h-screen">
-      <script dangerouslySetInnerHTML={{ __html: museumBootScript }} />
+      <script dangerouslySetInnerHTML={{ __html: gameBootScript }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(graph)} />
       <Hero />
       <AgentLoop />
@@ -96,7 +96,7 @@ export default async function Home() {
       <Projects />
       <About />
       <Footer />
-      <MuseumGate />
+      <GameGate />
     </div>
   )
 }
