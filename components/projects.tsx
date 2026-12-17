@@ -16,7 +16,7 @@ type Project = {
   highlights?: string[]
 }
 
-const featured: Project[] = [
+export const featured: Project[] = [
   {
     title: "CariEV",
     image: "/projects/cariev.webp",
@@ -43,7 +43,7 @@ const featured: Project[] = [
   },
 ]
 
-const archive: Project[] = [
+export const archive: Project[] = [
   {
     title: "TalkToMe",
     description: "A Google Meet style video calling app with real-time audio and video over WebRTC.",

@@ -18,7 +18,7 @@ type Company = {
   roles: Role[]
 }
 
-const companies: Company[] = [
+export const companies: Company[] = [
   {
     name: "DANA Indonesia",
     period: "Oct 2025 – Present",
