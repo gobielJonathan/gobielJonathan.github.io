@@ -5,7 +5,7 @@ import { motion, useScroll, useTransform } from "framer-motion"
 import { useRef } from "react"
 import { Reveal } from "@/components/motion/reveal"
 
-const toolkit = [
+export const toolkit = [
   "AI agent teams",
   "Loop engineering",
   "AI code review",
