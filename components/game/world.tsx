@@ -5,8 +5,10 @@ import { useFrame, useThree } from "@react-three/fiber"
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   BILLBOARD, C, CABINETS, DOCK, DUCK, HOUSE, ISLAND_R, MAILBOX, MILESTONES, MILESTONE_Z, ROAD_Z, SIGNPOST, SKILLS, SPOTS, WORKSHOP, ARCHIVE,
+  NPCS, ROAD_SIGN, SHRINE, TITLES,
 } from "./data"
-import { billboardTexture, signTexture, toon } from "./textures"
+import { billboardTexture, bubbleTexture, signTexture, toon } from "./textures"
+import { TOUR_LEN, tourPoint } from "./tour"
 import { clamp, damp, dampAngle, resolve, type Collider, type Game } from "./state"
 
 export type WorldProps = {
@@ -16,6 +18,7 @@ export type WorldProps = {
   placePrompt: (x: number, y: number, visible: boolean) => void
   onStep?: () => void
   onJump?: () => void
+  low: boolean
 }
 
 const STONE = "#c9b8a0"
@@ -47,6 +50,9 @@ export function buildColliders(mobile: boolean) {
     { kind: "c", x: BILLBOARD.x + 2.2, z: BILLBOARD.z, r: 0.2 },
     { kind: "c", x: MAILBOX.x, z: MAILBOX.z, r: 0.35 },
     { kind: "c", x: SIGNPOST.x, z: SIGNPOST.z, r: 0.22 },
+    { kind: "c", x: ROAD_SIGN.x, z: ROAD_SIGN.z, r: 0.22 },
+    { kind: "c", x: SHRINE.x, z: SHRINE.z, r: 0.95 },
+    ...NPCS.map((n) => ({ kind: "c" as const, x: n.x, z: n.z, r: 0.4 })),
     ...trees.map(([x, z]) => ({ kind: "c" as const, x, z, r: 0.45 })),
     ...ROCKS.map(([x, z, s]) => ({ kind: "c" as const, x, z, r: s * 0.9 })),
   ]
@@ -235,7 +241,7 @@ function Player({ game, colliders, props, fx, occluders, onNear, placePrompt, on
   const armR = useRef<THREE.Group>(null)
   const sun = useRef<THREE.DirectionalLight>(null)
   const { camera, scene, size } = useThree()
-  const tmp = useMemo(() => ({ v: new THREE.Vector3(), head: new THREE.Vector3(), dir: new THREE.Vector3(), ray: new THREE.Raycaster(), proj: new THREE.Vector3() }), [])
+  const tmp = useMemo(() => ({ tp: { x: 0, z: 0 }, v: new THREE.Vector3(), head: new THREE.Vector3(), dir: new THREE.Vector3(), ray: new THREE.Raycaster(), proj: new THREE.Vector3() }), [])
   const anim = useRef({ phase: 0, stepT: 0, squash: 0, near: null as string | null })
 
   useEffect(() => {
@@ -258,14 +264,29 @@ function Player({ game, colliders, props, fx, occluders, onNear, placePrompt, on
     }
     const len = Math.hypot(ix, iz)
     if (len > 1) { ix /= len; iz /= len }
+    // scroll tour: any manual input hands control back to free roam
+    const tour = g.tour
+    if (len > 0.05 && tour.active) tour.active = false
+    const touring = tour.active && !g.cardOpen
     const run = inp.keys.has("ShiftLeft") || inp.keys.has("ShiftRight") || inp.run || Math.hypot(inp.joy.x, inp.joy.y) > 0.92
     const sp = run ? 8.2 : 4.6
     const cy = Math.cos(g.camYaw), sy = Math.sin(g.camYaw)
     const wx = ix * cy + iz * sy
     const wz = -ix * sy + iz * cy
-    g.vel.x = damp(g.vel.x, wx * sp, 12, dt)
-    g.vel.y = damp(g.vel.y, wz * sp, 12, dt)
-    const p = { x: g.pos.x + g.vel.x * dt, z: g.pos.z + g.vel.y * dt }
+    let p: { x: number; z: number }
+    if (touring) {
+      const maxV = 11 / TOUR_LEN
+      tour.u += clamp((tour.target - tour.u) * 3.2, -maxV, maxV) * dt
+      tourPoint(tour.u, tmp.tp)
+      p = { x: damp(g.pos.x, tmp.tp.x, 9, dt), z: damp(g.pos.z, tmp.tp.z, 9, dt) }
+      g.vel.x = (p.x - g.pos.x) / Math.max(dt, 1e-3)
+      g.vel.y = (p.z - g.pos.z) / Math.max(dt, 1e-3)
+      g.camYaw = dampAngle(g.camYaw, 0, 1.2, dt)
+    } else {
+      g.vel.x = damp(g.vel.x, wx * sp, 12, dt)
+      g.vel.y = damp(g.vel.y, wz * sp, 12, dt)
+      p = { x: g.pos.x + g.vel.x * dt, z: g.pos.z + g.vel.y * dt }
+    }
 
     // 2) jump + gravity
     if (inp.jump && g.grounded && !g.cardOpen) {
@@ -289,7 +310,7 @@ function Player({ game, colliders, props, fx, occluders, onNear, placePrompt, on
     }
 
     // 3) collisions: world, then shove props
-    for (const c of colliders) resolve(p, 0.42, c)
+    if (!touring) for (const c of colliders) resolve(p, 0.42, c)
     for (const pr of props) {
       if (g.pos.y > pr.h * 0.9) continue
       const dx = pr.x - p.x, dz = pr.z - p.z
@@ -371,7 +392,7 @@ function Player({ game, colliders, props, fx, occluders, onNear, placePrompt, on
     }
     if (best !== a.near) { a.near = best; g.near = best; onNear(best) }
     if (best && !g.cardOpen) {
-      tmp.proj.set(g.pos.x, g.pos.y + 2.3, g.pos.z).project(camera)
+      tmp.proj.set(g.pos.x, g.pos.y - 0.15, g.pos.z).project(camera)
       placePrompt(((tmp.proj.x + 1) / 2) * size.width, ((1 - tmp.proj.y) / 2) * size.height, true)
     } else placePrompt(0, 0, false)
     void state
@@ -576,14 +597,23 @@ function Workshop({ occluders, robots }: { occluders: THREE.Object3D[]; robots: 
 }
 
 function Milestone({ m, last }: { m: (typeof MILESTONES)[number]; last: boolean }) {
-  const sign = useSign([{ text: m.year, size: 110 }, { text: m.short, size: 40 }], 512, 256, m.now ? C.coral : C.sun)
+  const sign = useSign(
+    [
+      { text: m.year, size: 96 },
+      { text: m.headline, size: 46 },
+      { text: m.place, size: 38, color: "#5a5d78" },
+    ],
+    640,
+    352,
+    m.now ? C.coral : C.sun,
+  )
   return (
     <group position={[m.x, 0, MILESTONE_Z]}>
-      <mesh position={[0, 1, 0]} material={toon(C.wood)} castShadow>
-        <boxGeometry args={[0.16, 2, 0.16]} />
+      <mesh position={[0, 1.05, 0]} material={toon(C.wood)} castShadow>
+        <boxGeometry args={[0.16, 2.1, 0.16]} />
       </mesh>
-      <mesh position={[0, 1.75, 0.1]} castShadow>
-        <boxGeometry args={[1.7, 0.85, 0.08]} />
+      <mesh position={[0, 1.95, 0.1]} castShadow>
+        <boxGeometry args={[2.6, 1.43, 0.08]} />
         <meshBasicMaterial attach="material-4" map={sign} toneMapped={false} />
         <meshToonMaterial attach="material-0" color={C.woodDark} />
         <meshToonMaterial attach="material-1" color={C.woodDark} />
@@ -592,7 +622,7 @@ function Milestone({ m, last }: { m: (typeof MILESTONES)[number]; last: boolean 
         <meshToonMaterial attach="material-5" color={C.woodDark} />
       </mesh>
       {last ? (
-        <group position={[0.75, 2.2, 0]}>
+        <group position={[1.15, 2.6, 0]}>
           <mesh position={[0, 0.5, 0]} material={toon(C.ink)}>
             <cylinderGeometry args={[0.03, 0.03, 1.2, 6]} />
           </mesh>
@@ -845,10 +875,18 @@ function Flowers({ count }: { count: number }) {
   )
 }
 
-function Gems({ game, fx, onCollect }: { game: Game; fx: { current: Fx | null }; onCollect: (id: string) => void }) {
+function Gems({ game, fx, onCollect, low }: { game: Game; fx: { current: Fx | null }; onCollect: (id: string) => void; low: boolean }) {
   const refs = useRef<(THREE.Group | null)[]>([])
+  const sparks = useRef<(THREE.Mesh | null)[]>([])
+  const initial = useMemo(() => new Set(game.collected), [game])
   useFrame((s, dt) => {
     const t = s.clock.elapsedTime
+    sparks.current.forEach((m, k) => {
+      if (!m) return
+      const a = t * 2.4 + k * 2.1
+      m.position.set(Math.cos(a) * 0.55, 0.15 + Math.sin(a * 1.7) * 0.3, Math.sin(a) * 0.55)
+      m.scale.setScalar(Math.max(0, Math.sin(t * 5 + k * 1.3)) * 1.2)
+    })
     SKILLS.forEach((sk, i) => {
       const g = refs.current[i]
       if (!g) return
@@ -871,12 +909,23 @@ function Gems({ game, fx, onCollect }: { game: Game; fx: { current: Fx | null };
   return (
     <>
       {SKILLS.map((sk, i) => (
-        <group key={sk.id} ref={(g) => { refs.current[i] = g }} position={[sk.x, 0.75, sk.z]}>
+        <group key={sk.id} ref={(g) => { refs.current[i] = g }} position={[sk.x, 0.75, sk.z]} visible={!initial.has(sk.id)} scale={initial.has(sk.id) ? 0 : 1}>
           <mesh material={toon(C.plum)} castShadow>
             <octahedronGeometry args={[0.34, 0]} />
           </mesh>
           <mesh scale={0.5} material={toon(C.white)}>
             <octahedronGeometry args={[0.34, 0]} />
+          </mesh>
+          {low
+            ? null
+            : [0, 1].map((k) => (
+                <mesh key={k} ref={(m) => { sparks.current[i * 2 + k] = m }} material={toon(C.white)}>
+                  <octahedronGeometry args={[0.07, 0]} />
+                </mesh>
+              ))}
+          {/* soft shadow dot so the floating gem reads as "on the ground" */}
+          <mesh position={[0, -0.7, 0]} rotation-x={-Math.PI / 2} material={toon(C.grassDark)}>
+            <circleGeometry args={[0.28, 12]} />
           </mesh>
         </group>
       ))}
@@ -938,8 +987,8 @@ function Ground() {
       <mesh position={[0, 0.006, 4]} rotation-x={-Math.PI / 2} material={toon(C.path)} receiveShadow>
         <circleGeometry args={[3.4, 28]} />
       </mesh>
-      <mesh position={[18, 0.008, ROAD_Z]} rotation-x={-Math.PI / 2} material={toon(C.path)} receiveShadow>
-        <planeGeometry args={[32, 2.2]} />
+      <mesh position={[16.8, 0.008, ROAD_Z]} rotation-x={-Math.PI / 2} material={toon(C.path)} receiveShadow>
+        <planeGeometry args={[26, 2.2]} />
       </mesh>
       <mesh position={[0, 0.008, -2]} rotation-x={-Math.PI / 2} material={toon(C.path)} receiveShadow>
         <planeGeometry args={[1.8, 6]} />
@@ -951,7 +1000,7 @@ function Ground() {
         <planeGeometry args={[1.8, 24]} />
       </mesh>
       {/* road dashes */}
-      {Array.from({ length: 14 }, (_, i) => (
+      {Array.from({ length: 12 }, (_, i) => (
         <mesh key={i} position={[4 + i * 2.2, 0.012, ROAD_Z]} rotation-x={-Math.PI / 2} material={toon(C.white)}>
           <planeGeometry args={[0.9, 0.12]} />
         </mesh>
@@ -977,7 +1026,7 @@ export default function World(props: WorldProps) {
       <ambientLight intensity={0.35} />
       <Ground />
       <Trees trees={trees} occluders={occluders} />
-      <Flowers count={game.mobile ? 40 : 110} />
+      <Flowers count={props.low ? 30 : game.mobile ? 50 : 110} />
       <House occluders={occluders} />
       <Workshop occluders={occluders} robots={5} />
       {MILESTONES.map((m, i) => (
@@ -989,12 +1038,210 @@ export default function World(props: WorldProps) {
       <Billboard occluders={occluders} />
       <Mailbox />
       <Signpost />
+      <RoadSign />
+      <Shrine game={game} />
+      {TITLES.map((t) => (
+        <TitleSign key={t.id} t={t} />
+      ))}
+      {NPCS.map((n) => (
+        <Npc key={n.id} n={n} game={game} />
+      ))}
       <Dock />
-      <Clouds count={game.mobile ? 5 : 9} />
-      <Gems game={game} fx={fx} onCollect={props.onCollect} />
+      <Clouds count={props.low ? 4 : game.mobile ? 6 : 9} />
+      <Gems game={game} fx={fx} onCollect={props.onCollect} low={props.low} />
       <Props props={propsList} colliders={colliders} />
       <Puffs fx={fx} count={game.mobile ? 18 : 30} />
       <Player {...props} colliders={colliders} props={propsList} fx={fx} occluders={occluders} />
     </>
+  )
+}
+
+// ── Title signs, the skills shrine and the islanders ───────────────
+/** Camera-facing title board, readable from across the island. */
+function TitleSign({ t }: { t: (typeof TITLES)[number] }) {
+  const tex = useSign(
+    [
+      { text: t.title, size: 86 },
+      { text: t.sub, size: 48, color: "#4a4d66" },
+    ],
+    640,
+    240,
+    t.color,
+  )
+  const ref = useRef<THREE.Sprite>(null)
+  const mat = useRef<THREE.SpriteMaterial>(null)
+  useFrame((s) => {
+    if (!ref.current) return
+    ref.current.position.y = t.y + Math.sin(s.clock.elapsedTime * 1.4 + t.x) * 0.08
+    // fade out when the camera gets close, so a sign never fills the screen
+    const d = s.camera.position.distanceTo(ref.current.position)
+    if (mat.current) mat.current.opacity = clamp((d - 7.5) / 4, 0, 1)
+    ref.current.visible = d > 7.5
+  })
+  return (
+    <sprite ref={ref} position={[t.x, t.y, t.z]} scale={[3.6, 1.35, 1]}>
+      <spriteMaterial ref={mat} map={tex} toneMapped={false} depthWrite={false} transparent />
+    </sprite>
+  )
+}
+
+function RoadSign() {
+  return (
+    <group position={[ROAD_SIGN.x, 0, ROAD_SIGN.z]}>
+      <mesh position={[0, 1.4, 0]} material={toon(C.wood)} castShadow>
+        <boxGeometry args={[0.16, 2.8, 0.16]} />
+      </mesh>
+      <mesh position={[0, 0.1, 0]} material={toon(C.woodDark)}>
+        <boxGeometry args={[0.5, 0.2, 0.5]} />
+      </mesh>
+    </group>
+  )
+}
+
+function Shrine({ game }: { game: Game }) {
+  const big = useRef<THREE.Group>(null)
+  const ring = useRef<(THREE.Mesh | null)[]>([])
+  useFrame((s) => {
+    const t = s.clock.elapsedTime
+    if (big.current) {
+      big.current.rotation.y = t * 0.9
+      big.current.position.y = 1.75 + Math.sin(t * 1.8) * 0.12
+    }
+    ring.current.forEach((m, i) => {
+      if (!m) return
+      const got = game.collected.size > i
+      m.visible = got
+      const a = t * 0.8 + (i / SKILLS.length) * Math.PI * 2
+      m.position.set(Math.cos(a) * 1.05, 1.15 + Math.sin(t * 2 + i) * 0.06, Math.sin(a) * 1.05)
+      m.rotation.y = t * 2
+    })
+  })
+  return (
+    <group position={[SHRINE.x, 0, SHRINE.z]}>
+      <mesh position={[0, 0.25, 0]} material={toon(C.stone)} castShadow receiveShadow>
+        <cylinderGeometry args={[0.95, 1.1, 0.5, 8]} />
+      </mesh>
+      <mesh position={[0, 0.68, 0]} material={toon(C.cream)} castShadow>
+        <cylinderGeometry args={[0.5, 0.65, 0.4, 8]} />
+      </mesh>
+      <group ref={big}>
+        <mesh material={toon(C.plum)} castShadow>
+          <octahedronGeometry args={[0.55, 0]} />
+        </mesh>
+        <mesh scale={0.5} material={toon(C.white)}>
+          <octahedronGeometry args={[0.55, 0]} />
+        </mesh>
+      </group>
+      {SKILLS.map((sk, i) => (
+        <mesh key={sk.id} ref={(m) => { ring.current[i] = m }} material={toon(C.plum)}>
+          <octahedronGeometry args={[0.13, 0]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+type NpcDef = (typeof NPCS)[number]
+function Npc({ n, game }: { n: NpcDef; game: Game }) {
+  const root = useRef<THREE.Group>(null)
+  const bubble = useRef<THREE.Sprite>(null)
+  const mat = useRef<THREE.SpriteMaterial>(null)
+  const lines = game.mobile && "mobileLines" in n && n.mobileLines ? n.mobileLines : n.lines
+  const texes = useMemo(() => lines.map((l) => bubbleTexture(l)), [lines])
+  useEffect(() => () => texes.forEach((t) => t.dispose()), [texes])
+  const st = useRef({ line: -1, near: false })
+  useFrame((s, dt) => {
+    const t = s.clock.elapsedTime
+    const dx = game.pos.x - n.x, dz = game.pos.z - n.z
+    const d = Math.hypot(dx, dz)
+    const near = d < 7.5
+    if (root.current) {
+      root.current.position.y = Math.abs(Math.sin(t * (n.kind === "bot" ? 6 : 2.4))) * 0.06
+      const face = near ? Math.atan2(dx, dz) : Math.sin(t * 0.5) * 0.8
+      root.current.rotation.y = dampAngle(root.current.rotation.y, face, 5, Math.min(dt, 0.05))
+    }
+    if (bubble.current && mat.current) {
+      bubble.current.visible = near
+      const line = Math.floor(t / 3.2) % texes.length
+      if (line !== st.current.line) {
+        st.current.line = line
+        mat.current.map = texes[line]
+        mat.current.needsUpdate = true
+      }
+      bubble.current.position.y = (n.kind === "cat" ? 1.6 : 2.35) + Math.sin(t * 2) * 0.05
+    }
+  })
+  const body = toon(n.color)
+  return (
+    <group position={[n.x, 0, n.z]}>
+      <group ref={root}>
+        {n.kind === "kid" ? (
+          <>
+            <mesh position={[0, 0.3, 0]} material={toon(C.ink)} castShadow>
+              <boxGeometry args={[0.3, 0.36, 0.18]} />
+            </mesh>
+            <mesh position={[0, 0.66, 0]} material={body} castShadow>
+              <capsuleGeometry args={[0.22, 0.18, 4, 10]} />
+            </mesh>
+            <mesh position={[0, 1.12, 0]} material={toon(C.skin)} castShadow>
+              <sphereGeometry args={[0.26, 14, 10]} />
+            </mesh>
+            <mesh position={[0, 1.27, -0.03]} material={toon(C.woodDark)}>
+              <sphereGeometry args={[0.27, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.3]} />
+            </mesh>
+            {[-0.09, 0.09].map((x) => (
+              <mesh key={x} position={[x, 1.14, 0.23]} material={toon(C.ink)}>
+                <sphereGeometry args={[0.035, 8, 6]} />
+              </mesh>
+            ))}
+          </>
+        ) : n.kind === "bot" ? (
+          <>
+            <mesh position={[0, 0.4, 0]} material={body} castShadow>
+              <boxGeometry args={[0.6, 0.62, 0.5]} />
+            </mesh>
+            <mesh position={[0, 0.98, 0]} material={toon(C.white)} castShadow>
+              <boxGeometry args={[0.5, 0.42, 0.44]} />
+            </mesh>
+            {[-0.1, 0.1].map((x) => (
+              <mesh key={x} position={[x, 1.0, 0.225]} material={toon(C.ink)}>
+                <boxGeometry args={[0.08, 0.08, 0.02]} />
+              </mesh>
+            ))}
+            <mesh position={[0, 1.34, 0]} material={toon(C.ink)}>
+              <cylinderGeometry args={[0.02, 0.02, 0.3, 6]} />
+            </mesh>
+            <mesh position={[0, 1.5, 0]} material={toon(C.coral)}>
+              <sphereGeometry args={[0.07, 8, 6]} />
+            </mesh>
+          </>
+        ) : (
+          <>
+            <mesh position={[0, 0.25, 0]} material={body} castShadow>
+              <boxGeometry args={[0.36, 0.3, 0.6]} />
+            </mesh>
+            <mesh position={[0, 0.52, 0.3]} material={body} castShadow>
+              <boxGeometry args={[0.34, 0.3, 0.3]} />
+            </mesh>
+            {[-0.1, 0.1].map((x) => (
+              <mesh key={x} position={[x, 0.72, 0.3]} material={body}>
+                <coneGeometry args={[0.06, 0.14, 4]} />
+              </mesh>
+            ))}
+            {[-0.08, 0.08].map((x) => (
+              <mesh key={"e" + x} position={[x, 0.55, 0.455]} material={toon(C.ink)}>
+                <sphereGeometry args={[0.03, 6, 4]} />
+              </mesh>
+            ))}
+            <mesh position={[0, 0.5, -0.38]} rotation-x={-0.6} material={body}>
+              <boxGeometry args={[0.07, 0.07, 0.4]} />
+            </mesh>
+          </>
+        )}
+      </group>
+      <sprite ref={bubble} position={[0, 2.35, 0]} scale={[3.4, 1.05, 1]} visible={false}>
+        <spriteMaterial ref={mat} map={texes[0]} toneMapped={false} depthWrite={false} />
+      </sprite>
+    </group>
   )
 }
