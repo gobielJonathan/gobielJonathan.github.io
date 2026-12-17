@@ -11,6 +11,7 @@ import { SNAPS, STOPS, TOUR_LEN, nearestU } from "./tour"
 import { gameFont } from "./font"
 import { setFontFamily } from "./textures"
 import { Sfx } from "./sfx"
+import { Music, areaAt } from "./music"
 
 type Props = { onExit: () => void }
 
@@ -29,6 +30,7 @@ export default function IslandGame({ onExit }: Props) {
 
 const GAME_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"])
 const SAVE_KEY = "gobiel-island:v1"
+const MUSIC_KEY = "gobiel-island:music"
 type Save = { gems: string[]; visited: string[]; duck: boolean; done: boolean; low?: boolean }
 
 function loadSave(): Save | null {
@@ -81,6 +83,45 @@ function GameApp({ onExit }: Props) {
 
   useEffect(() => () => sfx.dispose(), [sfx])
 
+  // ── background music: generated live, starts on the first gesture ──
+  const music = useMemo(() => new Music(mobile), [mobile])
+  const [musicOn, setMusicOn] = useState<boolean>(() => {
+    try {
+      const v = window.localStorage.getItem(MUSIC_KEY)
+      if (v === "on" || v === "off") return v === "on"
+    } catch {
+      /* ignore */
+    }
+    return !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  })
+  const musicOnRef = useRef(musicOn)
+  musicOnRef.current = musicOn
+  useEffect(() => () => music.dispose(), [music])
+  useEffect(() => {
+    const kick = () => {
+      if (musicOnRef.current && music.state !== "running") void music.start()
+    }
+    const evs = ["keydown", "pointerdown", "touchend", "click", "wheel"] as const
+    evs.forEach((e) => window.addEventListener(e, kick, { capture: true, passive: true }))
+    const vis = () => music.setHidden(document.hidden)
+    document.addEventListener("visibilitychange", vis)
+    return () => {
+      evs.forEach((e) => window.removeEventListener(e, kick, { capture: true }))
+      document.removeEventListener("visibilitychange", vis)
+    }
+  }, [music])
+  const toggleMusic = () => {
+    const on = !musicOn
+    setMusicOn(on)
+    try {
+      window.localStorage.setItem(MUSIC_KEY, on ? "on" : "off")
+    } catch {
+      /* ignore */
+    }
+    if (on) void music.start()
+    else music.stop()
+  }
+
   const persist = useCallback(
     (extra?: Partial<Save>) => {
       try {
@@ -129,10 +170,12 @@ function GameApp({ onExit }: Props) {
     doneRef.current = true
     persist()
     sfx.fanfare()
+    music.duck(3.2)
+    music.stinger("quest")
     setConfetti(Date.now())
     window.setTimeout(() => setConfetti(null), 4200)
     window.setTimeout(() => openCard(REWARD_CARD, "reward"), 1100)
-  }, [game, persist, sfx, openCard])
+  }, [game, persist, sfx, openCard, music])
 
   const interact = useCallback(() => {
     if (game.cardOpen) return closeCard()
@@ -153,6 +196,7 @@ function GameApp({ onExit }: Props) {
         const label = PLACES.find((p) => p.id === s.place)?.label ?? s.place
         showToast("Visited " + label + " · " + game.visited.size + "/" + PLACES.length)
         sfx.visit()
+        music.stinger("visit")
         changed = true
       }
       if (id === "duck" && !game.duck) {
@@ -167,7 +211,7 @@ function GameApp({ onExit }: Props) {
         checkComplete()
       }
     },
-    [game, showToast, sfx, persist, checkComplete],
+    [game, showToast, sfx, persist, checkComplete, music],
   )
 
   const onCollect = useCallback(
@@ -179,15 +223,17 @@ function GameApp({ onExit }: Props) {
       persist()
       if (n === SKILLS.length) {
         sfx.fanfare()
+        music.stinger("quest")
         showToast("All 11 skill gems!")
         if (game.visited.size < PLACES.length || !game.duck) window.setTimeout(() => openCard(SKILLS_CARD(game.collected)), 700)
       } else {
         sfx.pickup()
+        music.stinger("gem")
         showToast("+ " + (sk?.name ?? "skill") + " · " + (sk?.group ?? "") + " (" + n + "/" + SKILLS.length + ")")
       }
       checkComplete()
     },
-    [game, sfx, showToast, openCard, persist, checkComplete],
+    [game, sfx, showToast, openCard, persist, checkComplete, music],
   )
 
   const placePrompt = useCallback((x: number, y: number, visible: boolean) => {
@@ -242,6 +288,10 @@ function GameApp({ onExit }: Props) {
       frame++
       if (game.tour.active) lastU = game.tour.u
       else if (frame % 12 === 0) lastU = nearestU(game.pos.x, game.pos.z)
+      if (frame % 15 === 0) {
+        music.setArea(areaAt(game.pos.x, game.pos.z))
+        music.setRunning(game.speed > 6)
+      }
       if (fillRef.current) fillRef.current.style.width = (lastU * 100).toFixed(1) + "%"
       if (tourBarRef.current) tourBarRef.current.dataset.active = game.tour.active ? "1" : "0"
       let tx = 0, tz = 0, label = ""
@@ -270,7 +320,7 @@ function GameApp({ onExit }: Props) {
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [game])
+  }, [game, music])
 
   // keyboard, mouse drag to orbit, wheel + swipe to tour
   useEffect(() => {
@@ -421,7 +471,7 @@ function GameApp({ onExit }: Props) {
             <span className="island-dot" /> Gobiel Island
           </div>
           <button className="island-chip" onClick={() => setQuestsOpen((o) => !o)} aria-expanded={questsOpen} aria-controls="island-quests">
-            <span className="island-scroll-ico" aria-hidden /> Quests {questsDone}/3
+            <span className="island-scroll-ico" aria-hidden /> <span className="island-lbl">Quests</span> {questsDone}/3
           </button>
           {questsOpen ? (
             <div className="island-quests" id="island-quests">
@@ -453,11 +503,16 @@ function GameApp({ onExit }: Props) {
           <button className="island-chip" onClick={() => openCard(SKILLS_CARD(game.collected))} aria-label={"Skill gems: " + count + " of " + SKILLS.length}>
             <span className="island-gem" aria-hidden /> {count}/{SKILLS.length}
           </button>
-          <button className="island-chip" onClick={toggleSound} aria-pressed={sound} aria-label="Sound effects">
-            {sound ? "♪ on" : "♪ off"}
+          <button className={"island-chip island-music" + (musicOn ? " is-on" : "")} onClick={toggleMusic} aria-pressed={musicOn} aria-label="Background music" data-music>
+            <span aria-hidden>♫</span>
+            <span className="island-lbl">Music</span> {musicOn ? "on" : "off"}
           </button>
-          <button className="island-chip" onClick={onExit}>
-            Classic site
+          <button className="island-chip" onClick={toggleSound} aria-pressed={sound} aria-label="Sound effects">
+            <span aria-hidden>♪</span>
+            <span className="island-lbl">SFX</span> {sound ? "on" : "off"}
+          </button>
+          <button className="island-chip" onClick={onExit} aria-label="Classic site">
+            Classic<span className="island-lbl">&nbsp;site</span>
           </button>
         </div>
       </div>
