@@ -1,6 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
+
+const emptySubscribe = () => () => {}
 import { createPortal } from "react-dom"
 import Link from "next/link"
 import { ArrowRight, Compass, Gamepad2, Music, Sparkles } from "lucide-react"
@@ -118,10 +120,9 @@ export function IslandHeroCard() {
 export function IslandFloatingPill() {
   const p = useIslandProgress()
   const [show, setShow] = useState(false)
-  const [mounted, setMounted] = useState(false)
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
 
   useEffect(() => {
-    setMounted(true)
     const el = document.getElementById("island-hero-card")
     if (!el) return
     const io = new IntersectionObserver(

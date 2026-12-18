@@ -1,6 +1,8 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useSyncExternalStore } from "react"
+
+const emptySubscribe = () => () => {}
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
@@ -10,8 +12,7 @@ import { useMobile } from "@/hooks/use-mobile"
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
 
   const handleThemeToggle = () => {
     const newTheme = theme === "dark" ? "light" : "dark"
@@ -96,10 +97,6 @@ export default function Navbar() {
     return () => window.removeEventListener("scroll", onScroll)
   }, [pathname])
 
-  // close menu on route change / resize
-  useEffect(() => {
-    if (!isMobile) setMenuOpen(false)
-  }, [isMobile])
 
   if (pathname === "/play") return null
 
@@ -190,7 +187,7 @@ export default function Navbar() {
       </motion.header>
 
       <AnimatePresence>
-        {menuOpen && (
+        {isMobile && menuOpen && (
           <>
             <motion.div
               initial={{ opacity: 0 }}

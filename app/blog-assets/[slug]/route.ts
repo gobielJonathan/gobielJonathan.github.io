@@ -24,7 +24,7 @@ export async function GET(_: Request, { params }: Params) {
   try {
     const image = await fs.readFile(heroPath)
 
-    return new Response(image, {
+    return new Response(new Uint8Array(image), {
       headers: {
         "Content-Type": "image/png",
         "Cache-Control": "public, max-age=31536000, immutable",

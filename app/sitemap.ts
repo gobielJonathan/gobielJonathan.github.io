@@ -16,23 +16,58 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: latestPost ?? new Date(),
       changeFrequency: "monthly",
       priority: 1,
-      images: [`${siteUrl}/me.jpg`],
+      images: [siteUrl + "/me.jpg", siteUrl + "/island-preview.webp"],
     },
     {
-      url: `${siteUrl}/blog`,
+      url: siteUrl + "/play",
+      lastModified: latestPost ?? new Date(),
+      changeFrequency: "monthly",
+      priority: 0.9,
+      images: [siteUrl + "/island-preview.webp"],
+    },
+    {
+      url: siteUrl + "/blog",
       lastModified: latestPost ?? new Date(),
       changeFrequency: "weekly",
-      priority: 0.8,
+      priority: 0.85,
+    },
+    {
+      url: siteUrl + "/about",
+      lastModified: latestPost ?? new Date(),
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
+    {
+      url: siteUrl + "/contact",
+      lastModified: latestPost ?? new Date(),
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
+    {
+      url: siteUrl + "/privacy",
+      lastModified: latestPost ?? new Date(),
+      changeFrequency: "yearly",
+      priority: 0.4,
+    },
+    {
+      url: siteUrl + "/llms.txt",
+      lastModified: latestPost ?? new Date(),
+      changeFrequency: "monthly",
+      priority: 0.6,
+    },
+    {
+      url: siteUrl + "/llms-full.txt",
+      lastModified: latestPost ?? new Date(),
+      changeFrequency: "monthly",
+      priority: 0.5,
     },
   ]
 
-  // Posts without a "Published:" line fall back to file mtime, which on CI is just the
-  // checkout time, so leave lastModified off for them rather than report a fake date.
   const blogPages: MetadataRoute.Sitemap = posts.map((post) => ({
-    url: `${siteUrl}/blog/${post.slug}`,
+    url: siteUrl + "/blog/" + post.slug,
     ...(post.publishedAt ? { lastModified: new Date(post.publishedAt) } : {}),
     changeFrequency: "monthly",
-    priority: 0.7,
+    priority: 0.75,
   }))
 
   return [...pages, ...blogPages]

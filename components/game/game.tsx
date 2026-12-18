@@ -16,14 +16,17 @@ import { Music, areaAt } from "./music"
 type Props = { onExit: () => void }
 
 export default function IslandGame({ onExit }: Props) {
-  const [host, setHost] = useState<HTMLElement | null>(null)
-  useEffect(() => {
+  const [host] = useState<HTMLElement | null>(() => {
+    if (typeof document === "undefined") return null
     const el = document.createElement("div")
     el.id = "island-root"
-    document.body.appendChild(el)
-    setHost(el)
-    return () => el.remove()
-  }, [])
+    return el
+  })
+  useEffect(() => {
+    if (!host) return
+    document.body.appendChild(host)
+    return () => host.remove()
+  }, [host])
   if (!host) return null
   return createPortal(<GameApp onExit={onExit} />, host)
 }

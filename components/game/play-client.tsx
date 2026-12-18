@@ -3,7 +3,9 @@
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useSyncExternalStore } from "react"
+
+const emptySubscribe = () => () => {}
 import { gameFont } from "./font"
 
 const IslandGame = dynamic(() => import("./game"), { ssr: false })
@@ -19,11 +21,7 @@ function hasWebGL() {
 
 export default function PlayClient() {
   const router = useRouter()
-  const [webgl, setWebgl] = useState<boolean | null>(null)
-
-  useEffect(() => {
-    setWebgl(hasWebGL())
-  }, [])
+  const webgl = useSyncExternalStore<boolean | null>(emptySubscribe, hasWebGL, () => null)
 
   useEffect(() => {
     const html = document.documentElement

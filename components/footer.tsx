@@ -30,7 +30,16 @@ export default function Footer() {
         </Reveal>
 
         <div className="mt-16 flex flex-col gap-6 border-t border-border/60 pt-8 sm:flex-row sm:items-center sm:justify-between">
-          <SocialRow />
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+            <SocialRow />
+            <nav aria-label="Footer links" className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[0.66rem] uppercase tracking-[0.2em] text-muted-foreground">
+              <Link href="/about" className="transition-colors hover:text-foreground">About</Link>
+              <Link href="/contact" className="transition-colors hover:text-foreground">Contact</Link>
+              <Link href="/privacy" className="transition-colors hover:text-foreground">Privacy</Link>
+              <Link href="/play" className="transition-colors hover:text-foreground">3D Island</Link>
+              <a href="/llms.txt" className="transition-colors hover:text-foreground">llms.txt</a>
+            </nav>
+          </div>
           <div className="flex items-center gap-4">
             <p className="font-mono text-[0.66rem] uppercase tracking-[0.24em] text-muted-foreground">
               © {year} Jonathan Gobiel
