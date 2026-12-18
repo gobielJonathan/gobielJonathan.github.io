@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
-import { Menu, X, Moon, Sun } from "lucide-react"
+import { Menu, X, Moon, Sun, Gamepad2 } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useMobile } from "@/hooks/use-mobile"
 
@@ -101,6 +101,8 @@ export default function Navbar() {
     if (!isMobile) setMenuOpen(false)
   }, [isMobile])
 
+  if (pathname === "/play") return null
+
   return (
     <>
       <motion.header
@@ -164,6 +166,13 @@ export default function Navbar() {
               )}
               <span className="relative z-10">Blog</span>
             </Link>
+            <Link
+              href="/play"
+              className="ml-1 inline-flex items-center gap-1.5 rounded-full border-2 border-[#2b2d42] bg-[#ffc93c] px-3.5 py-1.5 text-sm font-bold text-[#2b2d42] shadow-[0_2px_0_#2b2d42] transition-all duration-150 hover:bg-[#ff6b5b] active:translate-y-[1px]"
+            >
+              <Gamepad2 className="h-3.5 w-3.5" aria-hidden />
+              <span>3D Island</span>
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -200,6 +209,17 @@ export default function Navbar() {
             >
               <div className="rule-label mb-4">sections</div>
               <nav className="flex flex-col gap-2">
+                <Link
+                  href="/play"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center justify-between rounded-2xl border-2 border-[#2b2d42] bg-[#ffc93c] px-4 py-3 text-sm font-bold text-[#2b2d42] shadow-[0_3px_0_#2b2d42]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Gamepad2 className="h-4 w-4" aria-hidden />
+                    Play 3D Island
+                  </span>
+                  <span className="font-mono text-[0.65rem] uppercase tracking-[0.24em] text-[#2b2d42]/80">/play</span>
+                </Link>
                 <Link
                   href="/blog"
                   onClick={() => { handleNavClick("blog"); setMenuOpen(false) }}

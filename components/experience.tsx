@@ -3,6 +3,7 @@
 import { useRef } from "react"
 import { motion, useScroll, useTransform } from "framer-motion"
 import { Reveal } from "@/components/motion/reveal"
+import { IslandExperienceCallout } from "@/components/island-entrypoint"
 
 type Role = {
   title: string
@@ -159,6 +160,7 @@ export default function Experience() {
             ))}
           </div>
         </div>
+        <IslandExperienceCallout />
       </div>
     </section>
   )
