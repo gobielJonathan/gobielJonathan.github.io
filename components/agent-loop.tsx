@@ -1,7 +1,8 @@
 "use client"
 
-import { useRef } from "react"
-import { motion, useScroll, useTransform } from "framer-motion"
+import { useEffect, useRef, useState } from "react"
+import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion"
+import LoopOrbit from "@/components/loop-orbit"
 import { Bot, GitPullRequest, Rocket, ScrollText, ShieldCheck, TestTubes, Wrench } from "lucide-react"
 import { Reveal } from "@/components/motion/reveal"
 import { Spotlight } from "@/components/motion/spotlight"
@@ -10,7 +11,16 @@ import { agentRoles, loopStages } from "@/lib/loop"
 const stageIcons = [ScrollText, Wrench, GitPullRequest, TestTubes, ShieldCheck, Rocket]
 
 export default function AgentLoop() {
+  const reduce = useReducedMotion()
+  const [step, setStep] = useState(0)
+  const [paused, setPaused] = useState(false)
   const listRef = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    if (reduce || paused) return
+    const id = window.setInterval(() => setStep((s) => s + 1), 2400)
+    return () => window.clearInterval(id)
+  }, [reduce, paused])
+  const select = (index: number) => setStep((s) => s - (s % loopStages.length) + index)
   const { scrollYProgress } = useScroll({ target: listRef, offset: ["start 75%", "end 55%"] })
   const fill = useTransform(scrollYProgress, [0, 1], ["0%", "100%"])
 
@@ -28,6 +38,15 @@ export default function AgentLoop() {
               A one-shot prompt never learns whether its code compiled, passed review, or survived a real device.
               Loop engineering wires those outcomes back in, so each agent step starts from what actually happened.
             </p>
+          </Reveal>
+
+          <Reveal delay={0.08} className="mt-8">
+            <div className="mx-auto max-w-[320px] lg:mx-0">
+              <LoopOrbit step={step} onSelect={select} onHoverChange={setPaused} />
+              <p className="mt-3 text-center font-mono text-[0.62rem] uppercase tracking-[0.24em] text-muted-foreground">
+                hover or tap a stage
+              </p>
+            </div>
           </Reveal>
 
           <Reveal delay={0.1} className="mt-10">

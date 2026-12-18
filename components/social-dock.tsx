@@ -1,5 +1,6 @@
 "use client"
 
+import { usePathname } from "next/navigation"
 import { motion } from "framer-motion"
 
 const socials = [
@@ -46,6 +47,8 @@ const socials = [
  * On mobile it's hidden (hero section shows social links horizontally instead).
  */
 export default function SocialDock() {
+  const pathname = usePathname()
+  if (pathname === "/play") return null
   return (
     <motion.div
       initial={{ opacity: 0, x: 20 }}
